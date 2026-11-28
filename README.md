@@ -29,4 +29,5 @@ Defaults are for local development only.
 ```bash
 uv run pytest
 uv run ruff check .
+uv run ty check
 ```
