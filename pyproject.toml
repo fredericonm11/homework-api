@@ -34,3 +34,11 @@ extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "DJ"]
+
+# DRF serializers always override the nested `Meta` declared in djangorestframework-stubs,
+# which ty reports as an incompatible override. Silence only that rule, only for serializers.
+[[tool.ty.overrides]]
+include = ["**/serializers.py"]
+
+[tool.ty.overrides.rules]
+incompatible-attribute-override = "ignore"

@@ -137,6 +137,8 @@ MAILERS = {
 }
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["homework.authentication.ProfileTokenAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
 }
@@ -145,4 +147,6 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Homework Submission API",
     "DESCRIPTION": "API for students to submit homework and teachers to grade submissions.",
     "VERSION": "0.1.0",
+    # Keep the token entered via "Authorize" across page reloads.
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True},
 }

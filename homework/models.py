@@ -7,6 +7,14 @@ from django.db.models import F, Q
 class User(AbstractUser):
     """Login account. Roles come from the Student/Teacher profiles linked to it."""
 
+    @property
+    def is_student(self) -> bool:
+        return hasattr(self, "student_profile")
+
+    @property
+    def is_teacher(self) -> bool:
+        return hasattr(self, "teacher_profile")
+
 
 class Student(models.Model):
     user = models.OneToOneField(
