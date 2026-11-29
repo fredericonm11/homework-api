@@ -1,4 +1,28 @@
-"""Fill the database with demo users, assignments and submissions for trying the API."""
+"""Fill the database with demo users, assignments and submissions for trying the API.
+
+Usage:
+
+    # Seed the local database (DEBUG is on by default in development). The database doesn't
+    # need to be empty: existing data is left alone, and it only needs to have no users
+    # named grace, alan, ada, linus or margaret:
+    uv run python manage.py seed_demo
+
+    # Only if those usernames are already taken (e.g. it was seeded before), start over
+    # from an empty database, then seed:
+    rm db.sqlite3
+    uv run python manage.py migrate
+    uv run python manage.py seed_demo
+
+    # Refused when DEBUG is off, since the demo accounts share a public password:
+    DJANGO_DEBUG=false uv run python manage.py seed_demo  # -> CommandError
+
+    # From code, e.g. a test:
+    from django.core.management import call_command
+    call_command("seed_demo")
+
+Running it again on a database that already has the demo users is refused rather than
+creating duplicates.
+"""
 
 from datetime import timedelta
 
