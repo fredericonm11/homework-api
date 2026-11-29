@@ -8,6 +8,8 @@ from homework.models import Student, Teacher, User
 from homework.permissions import role_required
 from homework.services import Role
 
+from .factories import PASSWORD
+
 
 class StudentOnlyView(APIView):
     @role_required(Role.STUDENT)
@@ -32,7 +34,7 @@ class PublicStudentOnlyView(APIView):
 
 
 def make_user(*profile_models) -> User:
-    user = User.objects.create_user(username="u", password="Str0ng-pass-123")
+    user = User.objects.create_user(username="u", password=PASSWORD)
     for profile_model in profile_models:
         profile_model.objects.create(user=user)
     return User.objects.get(pk=user.pk)  # fresh instance, no cached profile lookups

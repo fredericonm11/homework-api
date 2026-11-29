@@ -8,7 +8,7 @@ from homework.authentication import ProfileTokenAuthentication
 from homework.models import User
 from homework.services import Role, register_user
 
-PASSWORD = "Str0ng-pass-123"
+from .factories import PASSWORD
 
 
 def make_token(role: Role) -> Token:

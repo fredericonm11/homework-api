@@ -7,6 +7,12 @@ from django.db.models import F, Q
 class User(AbstractUser):
     """Login account. Roles come from the Student/Teacher profiles linked to it."""
 
+    # Reverse one-to-one accessors added by Student/Teacher. Annotations only (no DB
+    # fields), declared so type checkers know they exist. Missing profiles raise
+    # RelatedObjectDoesNotExist; check is_student / is_teacher first.
+    student_profile: "Student"
+    teacher_profile: "Teacher"
+
     @property
     def is_student(self) -> bool:
         return hasattr(self, "student_profile")

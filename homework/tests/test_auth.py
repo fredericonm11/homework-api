@@ -9,7 +9,7 @@ from rest_framework.test import APIClient
 from homework.models import Student, Teacher, User
 from homework.services import Role, get_roles, register_user
 
-PASSWORD = "Str0ng-pass-123"
+from .factories import PASSWORD
 
 
 @pytest.fixture
