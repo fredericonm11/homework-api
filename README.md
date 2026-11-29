@@ -96,7 +96,15 @@ the `token`, click **Authorize**, and enter `Token <token>` (including the word 
 | mine | `assignment` | Assignment name contains the text (case-insensitive) |
 | mine | `grade` | `A`, `B`, `C`, `D`, `F`, `INCOMPLETE`, or `UNGRADED` |
 
-Example: `GET /api/submissions/?assignment=essay&student=ada&submitted_from=2026-04-01`
+`assignment`, `student` and `grade` can be repeated to match any of the values, e.g.
+`?grade=A&grade=B` or `?grade=A&grade=UNGRADED`. Different parameters must all match. The
+date range takes one value each.
+
+Examples:
+
+- `GET /api/submissions/?assignment=essay&student=ada&submitted_from=2026-04-01`
+- `GET /api/submissions/?student=ada&student=linus`
+- `GET /api/submissions/mine/?grade=A&grade=B&assignment=essay`
 
 **Rules and design notes**
 

@@ -161,6 +161,17 @@ def test_overview_filters_by_assignment_name(client_for, teacher, make_submissio
 
 
 @pytest.mark.django_db
+def test_overview_filters_by_any_of_several_assignment_names(client_for, teacher, make_submission):
+    essay = make_submission()
+    quiz = make_submission(assignment=Assignment.objects.create(name="Quiz", created_by=teacher))
+    make_submission(assignment=Assignment.objects.create(name="Project", created_by=teacher))
+
+    response = client_for(teacher.user).get(LIST_URL, {"assignment": ["essay", "quiz"]})
+
+    assert ids(response) == {essay.pk, quiz.pk}
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("search", ["ada", "Lovelace", "ada love", "Ada Lovelace", "ADA"])
 def test_overview_filters_by_student_name(
     client_for, teacher, make_submission, make_student, search
@@ -171,6 +182,19 @@ def test_overview_filters_by_student_name(
     response = client_for(teacher.user).get(LIST_URL, {"student": search})
 
     assert ids(response) == {ada.pk}
+
+
+@pytest.mark.django_db
+def test_overview_filters_by_any_of_several_students(
+    client_for, teacher, make_submission, make_student
+):
+    ada = make_submission()
+    bob = make_submission(student=make_student("bob", first_name="Bob", last_name="Smith"))
+    make_submission(student=make_student("cy", first_name="Cy", last_name="Young"))
+
+    response = client_for(teacher.user).get(LIST_URL, {"student": ["lovelace", "bob smith"]})
+
+    assert ids(response) == {ada.pk, bob.pk}
 
 
 @pytest.mark.django_db
@@ -352,6 +376,62 @@ def test_student_sees_grade_and_teacher_notes(client_for, student, teacher, make
 
     assert result["grade"] == "A"
     assert result["teacher_notes"] == "Excellent"
+
+
+@pytest.fixture
+def graded_mix(student, teacher, make_submission):
+    """One of the student's submissions per state: A, B, INCOMPLETE and ungraded."""
+    submissions = {}
+    for state in [Grade.A, Grade.B, Grade.INCOMPLETE, None]:
+        name = f"Task {state or 'ungraded'}"
+        submission = make_submission(
+            assignment=Assignment.objects.create(name=name, created_by=teacher)
+        )
+        if state is not None:
+            grade_submission(submission, teacher=teacher, grade=state)
+        submissions[state] = submission
+    return submissions
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("grades", "expected"),
+    [
+        (["A"], [Grade.A]),
+        (["A", "B"], [Grade.A, Grade.B]),
+        (["UNGRADED"], [None]),
+        (["A", "UNGRADED"], [Grade.A, None]),
+        (["INCOMPLETE", "UNGRADED"], [Grade.INCOMPLETE, None]),
+    ],
+)
+def test_student_filters_by_any_of_several_grades(
+    client_for, student, graded_mix, grades, expected
+):
+    response = client_for(student.user).get(MINE_URL, {"grade": grades})
+
+    assert ids(response) == {graded_mix[state].pk for state in expected}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("grades", [["E"], ["A", "E"], ["a"]])
+def test_student_grade_filter_rejects_unknown_values(client_for, student, grades):
+    response = client_for(student.user).get(MINE_URL, {"grade": grades})
+
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_student_filters_by_any_of_several_assignment_names(client_for, student, graded_mix):
+    response = client_for(student.user).get(MINE_URL, {"assignment": ["task a", "ungraded"]})
+
+    assert ids(response) == {graded_mix[Grade.A].pk, graded_mix[None].pk}
+
+
+@pytest.mark.django_db
+def test_blank_filter_values_are_ignored(client_for, student, graded_mix):
+    response = client_for(student.user).get(MINE_URL, {"assignment": ["", " "]})
+
+    assert ids(response) == {submission.pk for submission in graded_mix.values()}
 
 
 @pytest.mark.django_db
