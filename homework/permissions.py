@@ -5,7 +5,7 @@ from typing import Concatenate
 from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.request import Request
 
-from .models import Teacher, User
+from .models import Student, Teacher, User
 from .services import Role, get_roles
 
 # A DRF view method: (self, request, *view args) -> response. `P` carries the extra
@@ -51,3 +51,11 @@ def current_teacher(request: Request) -> Teacher:
     if not isinstance(user, User) or not user.is_teacher:
         raise PermissionDenied("Only a teacher can perform this action.")
     return user.teacher_profile
+
+
+def current_student(request: Request) -> Student:
+    """The requesting user's Student profile (403 if they aren't a student)."""
+    user = request.user
+    if not isinstance(user, User) or not user.is_student:
+        raise PermissionDenied("Only a student can perform this action.")
+    return user.student_profile

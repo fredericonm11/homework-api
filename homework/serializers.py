@@ -3,8 +3,8 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Assignment, Teacher, User
-from .services import Role, get_roles, register_user
+from .models import Assignment, Grade, Student, Submission, Teacher, User
+from .services import Role, get_roles, grade_submission, register_user
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -76,3 +76,75 @@ class AssignmentSerializer(serializers.ModelSerializer):
         if value is not None and value <= timezone.now():
             raise serializers.ValidationError("Due date must be in the future.")
         return value
+
+
+class StudentSummarySerializer(serializers.ModelSerializer):
+    name = serializers.CharField(source="__str__", read_only=True)
+
+    class Meta:
+        model = Student
+        fields = ["id", "name"]
+
+
+class AssignmentSummarySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Assignment
+        fields = ["id", "name"]
+
+
+class SubmissionSerializer(serializers.ModelSerializer):
+    """Read-only representation returned by every submission endpoint."""
+
+    assignment = AssignmentSummarySerializer(read_only=True)
+    student = StudentSummarySerializer(read_only=True)
+    graded_by = TeacherSummarySerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = Submission
+        fields = [
+            "id",
+            "assignment",
+            "student",
+            "content",
+            "submitted_at",
+            "grade",
+            "teacher_notes",
+            "graded_at",
+            "graded_by",
+        ]
+        read_only_fields = fields
+
+
+class SubmissionCreateSerializer(serializers.ModelSerializer):
+    """What a student sends: only the assignment and their work.
+
+    Expects the submitting Student in `context["student"]`.
+    """
+
+    class Meta:
+        model = Submission
+        fields = ["assignment", "content"]
+
+    def validate_assignment(self, assignment: Assignment) -> Assignment:
+        student = self.context["student"]
+        if Submission.objects.filter(assignment=assignment, student=student).exists():
+            raise serializers.ValidationError("You have already submitted this assignment.")
+        return assignment
+
+
+class SubmissionGradeSerializer(serializers.Serializer):
+    """What a teacher sends: a grade and/or notes. Both optional (PATCH).
+
+    Expects the grading Teacher in `context["teacher"]`.
+    """
+
+    grade = serializers.ChoiceField(choices=Grade.choices, required=False)
+    teacher_notes = serializers.CharField(required=False, allow_blank=True)
+
+    def validate(self, attrs: dict) -> dict:
+        if not attrs:
+            raise serializers.ValidationError("Provide a grade and/or teacher_notes.")
+        return attrs
+
+    def update(self, instance: Submission, validated_data: dict) -> Submission:
+        return grade_submission(instance, teacher=self.context["teacher"], **validated_data)

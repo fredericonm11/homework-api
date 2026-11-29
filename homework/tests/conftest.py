@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 import pytest
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from homework.models import Student, Teacher, User
@@ -39,11 +40,16 @@ def make_teacher(db) -> Callable[..., Teacher]:
 
 @pytest.fixture
 def client_for() -> Callable[[User], APIClient]:
-    """An API client authenticated as the given user."""
+    """An API client authenticated as the given user.
+
+    Uses a real token (not force_authenticate) so requests go through the same
+    authentication as production.
+    """
 
     def make(user: User) -> APIClient:
+        token, _ = Token.objects.get_or_create(user=user)
         client = APIClient()
-        client.force_authenticate(user=user)
+        client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         return client
 
     return make

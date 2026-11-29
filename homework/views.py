@@ -1,9 +1,11 @@
 from django.contrib.auth.signals import user_logged_in
+from django.db import IntegrityError
 from django.db.models import ProtectedError
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.serializers import AuthTokenSerializer
+from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -11,12 +13,16 @@ from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
-from .models import Assignment, User
-from .permissions import current_teacher, role_required
+from .filters import StudentSubmissionFilter, TeacherSubmissionFilter
+from .models import Assignment, Submission, User
+from .permissions import current_student, current_teacher, role_required
 from .serializers import (
     AssignmentSerializer,
     AuthResponseSerializer,
     RegisterSerializer,
+    SubmissionCreateSerializer,
+    SubmissionGradeSerializer,
+    SubmissionSerializer,
     UserSerializer,
 )
 from .services import Role
@@ -114,3 +120,77 @@ class AssignmentViewSet(
             instance.delete()
         except ProtectedError as exc:
             raise Conflict("This assignment has submissions and can't be deleted.") from exc
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="Overview of all submissions (teachers only)",
+        description="Filter by assignment name, submission date range and student name.",
+    ),
+    create=extend_schema(
+        summary="Submit homework (students only)",
+        request=SubmissionCreateSerializer,
+        responses={201: SubmissionSerializer},
+    ),
+    partial_update=extend_schema(
+        summary="Grade a submission (teachers only)",
+        description=(
+            "Send `grade`, `teacher_notes`, or both. Setting a grade (or re-grading) records "
+            "the grading teacher and time; editing only the notes does not."
+        ),
+        request=SubmissionGradeSerializer,
+        responses={200: SubmissionSerializer},
+    ),
+    mine=extend_schema(
+        summary="My submissions (students only)",
+        description="Filter by grade (A-F, INCOMPLETE, UNGRADED) and assignment name.",
+        responses=SubmissionSerializer(many=True),  # tells the docs it's a paginated list
+        filters=True,
+    ),
+)
+@extend_schema(tags=["submissions"])
+class SubmissionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    queryset = Submission.objects.select_related("assignment", "student__user", "graded_by__user")
+    serializer_class = SubmissionSerializer
+
+    # Each list has its own filters; actions without one (create, grade) aren't filtered.
+    filterset_classes = {"list": TeacherSubmissionFilter, "mine": StudentSubmissionFilter}
+
+    @property
+    def filterset_class(self):  # read by DjangoFilterBackend and the schema generator
+        return self.filterset_classes.get(self.action)
+
+    @role_required(Role.TEACHER)
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return super().list(request, *args, **kwargs)
+
+    @action(detail=False, methods=["get"])
+    @role_required(Role.STUDENT)
+    def mine(self, request: Request) -> Response:
+        queryset = self.filter_queryset(
+            self.get_queryset().filter(student=current_student(request))
+        )
+        page = self.paginate_queryset(queryset)
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
+    @role_required(Role.STUDENT)
+    def create(self, request: Request) -> Response:
+        student = current_student(request)
+        serializer = SubmissionCreateSerializer(data=request.data, context={"student": student})
+        serializer.is_valid(raise_exception=True)
+        try:
+            submission = serializer.save(student=student)
+        except IntegrityError as exc:  # lost a race with a concurrent duplicate submission
+            raise serializers.ValidationError(
+                {"assignment": ["You have already submitted this assignment."]}
+            ) from exc
+        return Response(SubmissionSerializer(submission).data, status=status.HTTP_201_CREATED)
+
+    @role_required(Role.TEACHER)
+    def partial_update(self, request: Request, pk: str | None = None) -> Response:
+        serializer = SubmissionGradeSerializer(
+            self.get_object(), data=request.data, context={"teacher": current_teacher(request)}
+        )
+        serializer.is_valid(raise_exception=True)
+        submission = serializer.save()
+        return Response(SubmissionSerializer(submission).data)

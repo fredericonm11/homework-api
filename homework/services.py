@@ -3,8 +3,9 @@
 from enum import StrEnum
 
 from django.db import transaction
+from django.utils import timezone
 
-from .models import Student, Teacher, User
+from .models import Grade, Student, Submission, Teacher, User
 
 
 class Role(StrEnum):
@@ -37,3 +38,29 @@ def register_user(
     profile_model = Teacher if role == Role.TEACHER else Student
     profile_model.objects.create(user=user)
     return user
+
+
+def grade_submission(
+    submission: Submission,
+    *,
+    teacher: Teacher,
+    grade: Grade | None = None,
+    teacher_notes: str | None = None,
+) -> Submission:
+    """Apply a teacher's grade and/or notes.
+
+    Setting a grade (including re-grading) records who graded it and when. Editing only the
+    notes leaves the grading record alone, so notes can be added before or after grading.
+    """
+    update_fields: list[str] = []
+    if grade is not None:
+        submission.grade = grade
+        submission.graded_at = timezone.now()
+        submission.graded_by = teacher
+        update_fields += ["grade", "graded_at", "graded_by"]
+    if teacher_notes is not None:
+        submission.teacher_notes = teacher_notes
+        update_fields.append("teacher_notes")
+    if update_fields:
+        submission.save(update_fields=update_fields)
+    return submission
